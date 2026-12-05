@@ -54,6 +54,11 @@ function Layout.metrics(maxAppW)
   lastSw, lastSh, lastMax = sw, sh, maxAppW
 
   local appW = math.min(sw, (maxAppW or 1200) * s)
+if love.system and love.system.getOS() == "iOS" then
+  if sw >= W * 0.98 then
+    appW = sw
+  end
+end
   local m = M
   m.W, m.H, m.s = W, H, s
   m.x = math.floor(ox + (sw - appW) / 2)
