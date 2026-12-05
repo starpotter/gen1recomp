@@ -1810,8 +1810,10 @@ local function buildHeader(imp, m)
     end
   end
 
-  local rx = m.x + m.w - m.pad
-  local by = y + (rowH - gear) / 2
+    local SafeArea = require("src.core.SafeArea")
+    local sx, sy, sw, sh = SafeArea.rect()
+    local rx = math.min(m.x + m.w, sx + sw) - m.pad
+    local by = y + (rowH - gear) / 2
 
   -- Switch-only: show the running app version opposite the settings gear so
   -- players can confirm which build is on the microSD (OTA / zip updates).
