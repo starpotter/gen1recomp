@@ -54,16 +54,28 @@ jobs:
 
           TMP="$(mktemp -d)"
 
-          curl -fL --retry 3 \
-            https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.xcframework.zip \
-            -o "$TMP/SDL3.zip"
+                    curl -fL --retry 3 \
+            https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.dmg \
+            -o "$TMP/SDL3.dmg"
 
-          ditto -x -k "$TMP/SDL3.zip" "$TMP"
+          mkdir -p "$TMP/mount"
 
-          NEW_SDL="$(find "$TMP" -type d -name SDL3.xcframework -print -quit)"
+          hdiutil attach "$TMP/SDL3.dmg" \
+            -mountpoint "$TMP/mount" \
+            -nobrowse -readonly
 
-          test -n "$NEW_SDL"
+          trap 'hdiutil detach "$TMP/mount" || true' EXIT
+
+          NEW_SDL="$(find "$TMP/mount" -type d -name SDL3.xcframework -print -quit)"
+
+          if [ -z "$NEW_SDL" ]; then
+            echo "ERROR: No SDL3.xcframework found"
+            exit 1
+          fi
+
           test -f "$NEW_SDL/ios-arm64/SDL3.framework/SDL3"
+
+          echo "iOS ARM64 framework found"
 
           rm -rf "$SDL_DIR"
           ditto "$NEW_SDL" "$SDL_DIR"
