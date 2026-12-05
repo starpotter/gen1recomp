@@ -5814,7 +5814,13 @@ local function buildSettingsModal(imp, m)
     Kit.text("small", Strings("Saved automatically"), x,
       cy + Kit.textHeight("title") + math.floor(3 * m.s), PAL.muted)
   end
-  btn(imp, x + width - m.btnH, cy, m.btnH, m.btnH, "settings-close", "", {
+  local SafeArea = require("src.core.SafeArea")
+  local sx, sy, sw, sh = SafeArea.rect()
+  local closeX = math.min(x + width - m.btnH,
+    sx + sw - pad - m.btnH)
+
+  btn(imp, closeX, cy, m.btnH, m.btnH,
+    "settings-close", "", {
     face = "invert", icon = "x", action = function() imp:_closeSettings() end })
   cy = cy + Kit.textHeight("title") + Kit.textHeight("small") + math.floor(20 * m.s)
   local footerY = py + ph - pad - m.btnH
