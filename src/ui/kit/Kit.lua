@@ -144,7 +144,7 @@ function Kit.layout(width, height)
      and love.graphics.getDPIScale
      and love.graphics.getDPIScale() == 1
      and math.min(width, height) >= 1000 then
-    maxScale = 2.2
+    maxScale = 2.8
   end
 
   local s = Theme.clamp(
