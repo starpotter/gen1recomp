@@ -54,7 +54,7 @@ jobs:
   ios-build:
     name: iOS build
     needs: ios-changes
-    if: needs.ios-changes.outputs.changed == 'true'
+    if: true
     runs-on: ${{ fromJSON(github.repository == 'bryanthaboi/gen1recomp' && '["self-hosted", "macOS"]' || '"macos-latest"') }}
     outputs:
       ipa_url: ${{ steps.upload-ipa.outputs.artifact-url }}
