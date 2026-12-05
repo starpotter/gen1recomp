@@ -1174,8 +1174,8 @@ end
 
 
 local function duoDiagnostics()
-  local renderer = G.getRendererInfo()
   local G = love.graphics
+  local renderer = G.getRendererInfo()
   local w, h = G.getDimensions()
   local pw, ph = G.getPixelDimensions()
   local dpi = G.getDPIScale()
