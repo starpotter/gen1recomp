@@ -44,6 +44,13 @@ jobs:
           p.write_text(s)
           PY
 
+      - name: Fetch and inspect SDL dependencies
+        run: |
+          bash scripts/build_ios.sh --fetch --package-only
+          find mobile/ios/love-src -iname '*SDL*'
+          find mobile/ios/love-src -path '*/SDL*/Info.plist' \
+            -exec sh -c 'echo "$1"; plutil -p "$1"' _ {} \;
+
       - name: Build iPhone Duo IPA
         env:
           GEN1_DISABLE_HEALTHKIT: "1"
