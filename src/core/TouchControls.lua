@@ -78,7 +78,7 @@ local ORIENTATIONS = { "portrait", "landscape" }
 
 -- Control size multiplier bounds for the editor's -/+ (#633).  1.0 is the
 -- historical size, so an install that never touches it draws as before.
-local SCALE_MIN, SCALE_MAX, SCALE_STEP = 0.6, 1.6, 0.1
+local SCALE_MIN, SCALE_MAX, SCALE_STEP = 0.6, 3.0, 0.1
 
 local IMAGES = {
   dpad = "assets/touch/dpad.png",
@@ -233,7 +233,7 @@ end
 function TouchControls.defaultLayout(ww, wh, ox, oy, scale, shoulders)
   ox, oy = ox or 0, oy or 0
   local short = math.min(ww, wh)
-  local dpadW = math.min(180, short * 0.34) * clampScale(scale)
+  local dpadW = math.min(180 * math.max(1, short / 700), short * 0.34) * clampScale(scale)
   local abW = dpadW * 0.46
   local lrW = dpadW * 0.56
   local lrH = lrW * 0.50
