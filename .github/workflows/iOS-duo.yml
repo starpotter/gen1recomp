@@ -56,6 +56,29 @@ jobs:
             --branch release-3.4.20 \
             https://github.com/libsdl-org/SDL.git \
             "$TMP/SDL"
+          python3 - "$TMP/SDL" <<'PY'
+          from pathlib import Path
+          import sys
+
+          p = Path(sys.argv[1]) / "src/video/uikit/SDL_uikitmetalview.m"
+          s = p.read_text()
+
+          old = """    CGSize size = self.bounds.size;"""
+
+          new = """    // Experimental iPhone Duo dynamic scaling patch.
+              SDL_Window *window = [self getSDLWindow];
+              if (window && (window->flags & SDL_WINDOW_HIGH_PIXEL_DENSITY) && self.window.screen) {
+                  self.layer.contentsScale = self.window.screen.nativeScale;
+              }
+
+              CGSize size = self.bounds.size;"""
+
+          if s.count(old) != 1:
+              raise SystemExit("Metal scaling patch target not found or ambiguous")
+
+          p.write_text(s.replace(old, new, 1))
+          print("iPhone Duo Metal scaling patch applied")
+          PY
 
           xcodebuild \
             -project "$TMP/SDL/Xcode/SDL/SDL.xcodeproj" \
