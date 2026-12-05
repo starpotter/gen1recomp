@@ -88,11 +88,11 @@ jobs:
           if [ "$CANONICAL_REPOSITORY" = true ]; then
             scripts/build_ios.sh --fetch --device --release
           else
-            scripts/build_ios.sh --fetch --release
+            scripts/build_ios.sh --fetch --device --release
           fi
       - name: upload iOS release artifact
         id: upload-ipa
-        if: github.repository == 'bryanthaboi/gen1recomp'
+        if: true
         uses: actions/upload-artifact@v7
         with:
           name: gen1recomp++-ios-ipa
