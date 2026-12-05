@@ -1,0 +1,60 @@
+
+name: iPhone Duo Build
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios-duo:
+    runs-on: xcode-27
+    timeout-minutes: 90
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Verify Xcode and SDK
+        run: |
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-version
+
+      - name: Install build tools
+        run: |
+          brew list xcbeautify >/dev/null 2>&1 || brew install xcbeautify
+
+      - name: Enable unsigned device build
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+
+          p = Path("scripts/build_ios.sh")
+          s = p.read_text()
+
+          old = 'if $DEVICE && [ -z "${DEVELOPMENT_TEAM:-}" ]; then'
+          assert old in s
+          s = s.replace(old, 'if false; then', 1)
+
+          old = 'warn "device build: configure signing in Xcode or set DEVELOPMENT_TEAM / CODE_SIGN_IDENTITY"'
+          assert old in s
+          s = s.replace(old, 'args+=(CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" CODE_SIGN_ENTITLEMENTS= ARCHS=arm64)', 1)
+
+          p.write_text(s)
+          PY
+
+      - name: Build iPhone Duo IPA
+        env:
+          GEN1_DISABLE_HEALTHKIT: "1"
+          GEN1_BUNDLE_ID: com.starpotter.gen1recomp.duo
+        run: |
+          bash scripts/build_ios.sh --fetch --device --release --version 0.4.9
+
+      - name: Upload IPA
+        uses: actions/upload-artifact@v7
+        with:
+          name: Gen1Recomp-iPhone-Duo
+          path: dist/ios/*.ipa
+          if-no-files-found: error
+          retention-days: 30
