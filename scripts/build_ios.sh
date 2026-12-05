@@ -127,7 +127,7 @@ detect_team() {
     | sed -n 's/.*OU *= *\([A-Z0-9]*\).*/\1/p' \
     | head -1
 }
-if $DEVICE && [ -z "${DEVELOPMENT_TEAM:-}" ]; then
+if $DEVICE && [ -z "${DEVELOPMENT_TEAM:-}" ] && [ "${CI:-}" != "true" ]; then
   DEVELOPMENT_TEAM="$(detect_team || true)"
   if [ -n "$DEVELOPMENT_TEAM" ]; then
     say "signing team auto-detected from keychain: $DEVELOPMENT_TEAM"
