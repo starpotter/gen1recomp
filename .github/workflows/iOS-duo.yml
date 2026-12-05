@@ -44,12 +44,38 @@ jobs:
           p.write_text(s)
           PY
 
-      - name: Fetch and inspect SDL dependencies
+     
+      - name: Upgrade SDL to 3.4.20
         run: |
+          set -euo pipefail
+
           bash scripts/build_ios.sh --fetch --package-only
-          find mobile/ios/love-src -iname '*SDL*'
-          find mobile/ios/love-src -path '*/SDL*/Info.plist' \
-            -exec sh -c 'echo "$1"; plutil -p "$1"' _ {} \;
+
+          SDL_DIR="mobile/ios/love-src/platform/xcode/shared/Frameworks/SDL3.xcframework"
+
+          TMP="$(mktemp -d)"
+
+          curl -fL --retry 3 \
+            https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.xcframework.zip \
+            -o "$TMP/SDL3.zip"
+
+          ditto -x -k "$TMP/SDL3.zip" "$TMP"
+
+          NEW_SDL="$(find "$TMP" -type d -name SDL3.xcframework -print -quit)"
+
+          test -n "$NEW_SDL"
+          test -f "$NEW_SDL/ios-arm64/SDL3.framework/SDL3"
+
+          rm -rf "$SDL_DIR"
+          ditto "$NEW_SDL" "$SDL_DIR"
+
+          echo "Updated SDL framework:"
+          /usr/libexec/PlistBuddy \
+            -c 'Print :CFBundleShortVersionString' \
+            "$SDL_DIR/ios-arm64/SDL3.framework/Info.plist"
+
+          echo "SDL upgrade complete"
+
 
       - name: Build iPhone Duo IPA
         env:
