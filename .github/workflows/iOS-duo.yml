@@ -1,4 +1,3 @@
-
 name: iPhone Duo Build
 
 on:
@@ -43,50 +42,60 @@ jobs:
 
           p.write_text(s)
           PY
-     
-      - name: Upgrade SDL to 3.4.20
+
+      - name: Compile SDL 3.4.20 from source
         run: |
           set -euo pipefail
 
           bash scripts/build_ios.sh --fetch --package-only
 
           SDL_DIR="mobile/ios/love-src/platform/xcode/shared/Frameworks/SDL3.xcframework"
-
           TMP="$(mktemp -d)"
 
-                    curl -fL --retry 3 \
-            https://github.com/libsdl-org/SDL/releases/download/release-3.4.20/SDL3-3.4.20.dmg \
-            -o "$TMP/SDL3.dmg"
+          git clone --depth 1 \
+            --branch release-3.4.20 \
+            https://github.com/libsdl-org/SDL.git \
+            "$TMP/SDL"
 
-          mkdir -p "$TMP/mount"
+          xcodebuild \
+            -project "$TMP/SDL/Xcode/SDL/SDL.xcodeproj" \
+            -list
 
-          hdiutil attach "$TMP/SDL3.dmg" \
-            -mountpoint "$TMP/mount" \
-            -nobrowse -readonly
+          xcodebuild \
+            -project "$TMP/SDL/Xcode/SDL/SDL.xcodeproj" \
+            -target SDL3 \
+            -configuration Release \
+            -sdk iphoneos \
+            ARCHS=arm64 \
+            ONLY_ACTIVE_ARCH=NO \
+            CODE_SIGNING_ALLOWED=NO \
+            CODE_SIGNING_REQUIRED=NO \
+            CODE_SIGN_IDENTITY="" \
+            IPHONEOS_DEPLOYMENT_TARGET=15.0 \
+            SYMROOT="$TMP/build" \
+            build
 
-          trap 'hdiutil detach "$TMP/mount" || true' EXIT
+          FRAMEWORK="$(find "$TMP/build" -type d -name SDL3.framework -print -quit)"
 
-          NEW_SDL="$(find "$TMP/mount" -type d -name SDL3.xcframework -print -quit)"
-
-          if [ -z "$NEW_SDL" ]; then
-            echo "ERROR: No SDL3.xcframework found"
+          if [ -z "$FRAMEWORK" ]; then
+            echo "ERROR: SDL3.framework not found"
             exit 1
           fi
 
-          test -f "$NEW_SDL/ios-arm64/SDL3.framework/SDL3"
+          test -f "$FRAMEWORK/SDL3"
 
-          echo "iOS ARM64 framework found"
+          echo "Compiled SDL framework:"
+          file "$FRAMEWORK/SDL3"
+          lipo -info "$FRAMEWORK/SDL3"
 
-          rm -rf "$SDL_DIR"
-          ditto "$NEW_SDL" "$SDL_DIR"
+          test -d "$SDL_DIR/ios-arm64"
 
-          echo "Updated SDL framework:"
-          /usr/libexec/PlistBuddy \
-            -c 'Print :CFBundleShortVersionString' \
-            "$SDL_DIR/ios-arm64/SDL3.framework/Info.plist"
+          rm -rf "$SDL_DIR/ios-arm64/SDL3.framework"
 
-          echo "SDL upgrade complete"
+          ditto "$FRAMEWORK" \
+            "$SDL_DIR/ios-arm64/SDL3.framework"
 
+          echo "Custom SDL framework installed"
 
       - name: Build iPhone Duo IPA
         env:
