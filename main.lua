@@ -1234,7 +1234,7 @@ function love.draw()
     local result = Importer:draw()
     if launcherSplash then launcherSplash:draw() end
     HostDisplay.endFrame("launcher", Importer)
-    duoDiagnostics()
+    -- duoDiagnostics()
     return result
   end
   if not Game then
@@ -1259,7 +1259,7 @@ function love.draw()
   end
   FrameProfiler.draw()
   HostDisplay.endFrame("game", Game)
-  duoDiagnostics()
+  -- duoDiagnostics()
 end
 
 function love.keypressed(key, scancode, isrepeat)
