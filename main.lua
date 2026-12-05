@@ -1174,6 +1174,7 @@ end
 
 
 local function duoDiagnostics()
+  local renderer = G.getRendererInfo()
   local G = love.graphics
   local w, h = G.getDimensions()
   local pw, ph = G.getPixelDimensions()
@@ -1185,7 +1186,7 @@ local function duoDiagnostics()
     "WINDOW: %d x %d\nPIXELS: %d x %d\nDISPLAY: %d x %d\nDPI: %.2f\nSAFE: %d,%d %dx%d",
     w, h, pw, ph, dw, dh, dpi, x, y, sw, sh
   )
-
+  info = info .. "\nRENDERER: " .. tostring(renderer)
   G.push("all")
   G.origin()
   G.setCanvas()
@@ -1195,7 +1196,7 @@ local function duoDiagnostics()
   G.setLineWidth(3)
   G.rectangle("line", 2, 2, w - 4, h - 4)
   G.setColor(0, 0, 0, 1)
-  G.rectangle("fill", 10, 10, 300, 110)
+  G.rectangle("fill", 10, 10, 400, 150)
   G.setColor(0, 1, 0, 1)
   G.print(info, 16, 16)
   G.pop()
