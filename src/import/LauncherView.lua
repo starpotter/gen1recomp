@@ -1788,6 +1788,9 @@ local function buildHeader(imp, m)
   -- gear alone and the wordmark gets that width back
   local clusterN = LauncherView.hasQuitButton(imp) and 3 or 2
   local clusterW = clusterN * gear + (clusterN - 1) * math.floor(6 * m.s) + m.pad
+  local SafeArea = require("src.core.SafeArea")
+  local sx, sy, sw, sh = SafeArea.rect()
+  clusterW = clusterW + math.max(0, m.x + m.w - (sx + sw))
   local mobile = not imp.isNX or not m.twoCol
   local boxX = mobile and (m.x + m.pad) or (m.x + clusterW)
   local boxW = mobile and math.max(0, m.w - clusterW - m.pad)
