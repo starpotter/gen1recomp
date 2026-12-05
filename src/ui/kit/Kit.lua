@@ -136,7 +136,21 @@ Kit.font = font
 local UI_SCALE = 1.3
 
 function Kit.layout(width, height)
-  local s = Theme.clamp(math.min(width / 640, height / 768), 0.9, 1.6) * UI_SCALE
+  local maxScale = 1.6
+
+  -- Native-pixel iOS display scaling.
+  if love.system and love.system.getOS
+     and love.system.getOS() == "iOS"
+     and love.graphics.getDPIScale
+     and love.graphics.getDPIScale() == 1
+     and math.min(width, height) >= 1000 then
+    maxScale = 2.2
+  end
+
+  local s = Theme.clamp(
+    math.min(width / 640, height / 768),
+    0.9, maxScale
+  ) * UI_SCALE
   -- Two numbers, not a formatted key: this runs once per frame and the
   -- string:format allocated on every one of them.
   local kw, kh = math.floor(width), math.floor(height)
