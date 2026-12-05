@@ -125,7 +125,8 @@ function love.conf(t)
     t.window.width = 1080
     t.window.height = 1920
     t.window.fullscreen = true
-    t.window.highdpi = false
+    t.window.highdpi = true
+    t.window.usedpiscale = false
     -- Android only (irrelevant on iOS): puts the save directory under the
     -- app's external-files folder, which is readable/writable via USB or a
     -- file manager with no runtime permission, so RomImporter can ask the
