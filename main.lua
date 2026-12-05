@@ -1172,7 +1172,37 @@ function love.update(dt)
   PlatformHooks.update(Game, dt)
 end
 
+
+local function duoDiagnostics()
+  local G = love.graphics
+  local w, h = G.getDimensions()
+  local pw, ph = G.getPixelDimensions()
+  local dpi = G.getDPIScale()
+  local dw, dh = love.window.getDesktopDimensions()
+  local x, y, sw, sh = love.window.getSafeArea()
+
+  local info = string.format(
+    "WINDOW: %d x %d\nPIXELS: %d x %d\nDISPLAY: %d x %d\nDPI: %.2f\nSAFE: %d,%d %dx%d",
+    w, h, pw, ph, dw, dh, dpi, x, y, sw, sh
+  )
+
+  G.push("all")
+  G.origin()
+  G.setCanvas()
+  G.setShader()
+  G.setScissor()
+  G.setColor(1, 0, 1, 1)
+  G.setLineWidth(3)
+  G.rectangle("line", 2, 2, w - 4, h - 4)
+  G.setColor(0, 0, 0, 1)
+  G.rectangle("fill", 10, 10, 300, 110)
+  G.setColor(0, 1, 0, 1)
+  G.print(info, 16, 16)
+  G.pop()
+end
+
 function love.draw()
+
   if editorMode then
     GameViewport.reset()
     HostDisplay.beginFrame("editor", EditorApp)
@@ -1203,6 +1233,7 @@ function love.draw()
     local result = Importer:draw()
     if launcherSplash then launcherSplash:draw() end
     HostDisplay.endFrame("launcher", Importer)
+    duoDiagnostics()
     return result
   end
   if not Game then
@@ -1227,6 +1258,7 @@ function love.draw()
   end
   FrameProfiler.draw()
   HostDisplay.endFrame("game", Game)
+  duoDiagnostics()
 end
 
 function love.keypressed(key, scancode, isrepeat)
