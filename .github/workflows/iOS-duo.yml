@@ -75,9 +75,9 @@ jobs:
             SYMROOT="$TMP/build" \
             build
 
-          FRAMEWORK="$(find "$TMP/build" -type d -name SDL3.framework -print -quit)"
+          FRAMEWORK="$TMP/build/Release-iphoneos/SDL3.framework"
 
-          if [ -z "$FRAMEWORK" ]; then
+          if [ ! -d "$FRAMEWORK" ]; then
             echo "ERROR: SDL3.framework not found"
             exit 1
           fi
