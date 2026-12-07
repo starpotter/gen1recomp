@@ -123,6 +123,7 @@ jobs:
       - name: Build iPhone Duo IPA
         env:
           GEN1_DISABLE_HEALTHKIT: "1"
+          GEN1_DUO_UI: "1"
           GEN1_BUNDLE_ID: com.starpotter.gen1recomp.duo
         run: |
           bash scripts/build_ios.sh --fetch --device --release --version 0.4.9

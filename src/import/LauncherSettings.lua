@@ -961,6 +961,24 @@ function LauncherSettings.open(hooks, version)
       return true
     end,
   }
+  if require("src.core.DuoDisplay").profile() then
+    launcher.rows[#launcher.rows + 1] = {
+      label = Strings("Duo Navigation"),
+      value = function()
+        return opts.duoNavigation == "top" and Strings("TOP") or Strings("ADAPTIVE")
+      end,
+      step = function()
+        opts.duoNavigation = opts.duoNavigation ~= "top" and "top" or nil
+        return true
+      end,
+    }
+    local value, step = ladder(opts, "duoRailSize",
+      { { "compact", "COMPACT" }, { "standard", "STANDARD" }, { "large", "LARGE" } },
+      "standard")
+    launcher.rows[#launcher.rows + 1] = {
+      label = Strings("Duo Sidebar Size"), value = value, step = step,
+    }
+  end
   table.insert(sections, 1, launcher)
   for _, mod in ipairs(discoverModSchemas(opts, version)) do
     local rows = modRows(opts, mod)

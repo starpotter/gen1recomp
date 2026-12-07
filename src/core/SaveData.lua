@@ -939,6 +939,7 @@ end
 -- options round-trip headless (no love global).
 SaveData.LAUNCHER_KEYS = {
   "autoReimport", "splashVideo", "splashMute", "themeVideoBg", "reduceMotion",
+  "duoNavigation", "duoRailSize",
   "boxMusicVol", "boxCryVol", "romSources", "lastVersion", "activeCart", "modSort",
 }
 

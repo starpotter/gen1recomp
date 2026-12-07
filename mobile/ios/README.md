@@ -82,6 +82,26 @@ The script verifies the final app before packaging it:
 
 If the payload is missing, the build fails instead of producing a blank app.
 
+## iPhone Duo
+
+The **iPhone Duo Build** GitHub Actions workflow enables the Duo interface.
+For a local Simulator build, use Xcode with the iOS 27.1 SDK or later:
+
+```bash
+GEN1_DUO_UI=1 scripts/build_ios.sh --fetch
+```
+
+The **Duo Navigation** and **Duo Sidebar Size** rows live in Launcher
+Options. The touch-control editor opens in placement mode on Duo. Tap
+**Options** for scale and reset, or **Move bar** to expose controls beneath
+the toolbar. Each of the four display configurations saves its own
+position and scale. Imported skins continue to use their built-in layouts.
+
+Run `luajit tests/engine/duo_display_ui.lua` for ROM-free coverage of the
+four configurations. For native validation, open and rotate an iPhone Duo
+in Simulator. Repeat on hardware with a game running and verify that each
+profile returns after folding, rotating, and relaunching.
+
 ## Useful options
 
 | Option | Purpose |

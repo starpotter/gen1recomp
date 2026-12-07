@@ -728,3 +728,84 @@ private final class PickerDelegate: NSObject, UIDocumentPickerDelegate,
         onFinish?()
     }
 }
+
+#if GEN1_DUO_UI
+@objc(GRDuoDisplayBridge)
+final class GRDuoDisplayBridge: NSObject {
+    @objc static func displayConfiguration() -> Int32 {
+        guard #available(iOS 27.1, *) else { return 0 }
+        if Thread.isMainThread {
+            return MainActor.assumeIsolated { GRDuoDisplay.configuration() }
+        }
+        return DispatchQueue.main.sync { GRDuoDisplay.configuration() }
+    }
+
+    @objc static func reservedRegions() -> NSString {
+        guard #available(iOS 27.1, *) else { return "" }
+        let regions: String
+        if Thread.isMainThread {
+            regions = MainActor.assumeIsolated { GRDuoDisplay.reservedRegions() }
+        } else {
+            regions = DispatchQueue.main.sync { GRDuoDisplay.reservedRegions() }
+        }
+        return regions as NSString
+    }
+}
+
+@available(iOS 27.1, *)
+@MainActor
+private enum GRDuoDisplay {
+    private static weak var observedView: UIView?
+    private static var observer: UIHingeInteraction?
+    private static var hasHinge = false
+
+    static func configuration() -> Int32 {
+        guard let scene = UIApplication.shared.connectedScenes
+            .compactMap({ $0 as? UIWindowScene })
+            .first(where: { $0.keyWindow != nil &&
+                ($0.activationState == .foregroundActive ||
+                 $0.activationState == .foregroundInactive) }),
+            let view = scene.keyWindow?.rootViewController?.viewIfLoaded else {
+            return 0
+        }
+
+        if observedView !== view {
+            if let observer { observedView?.removeInteraction(observer) }
+            hasHinge = false
+            let interaction = UIHingeInteraction { [weak view] _, update in
+                if let view, observedView === view {
+                    hasHinge = update.hinge != nil
+                }
+            }
+            observedView = view
+            observer = interaction
+            view.addInteraction(interaction)
+        }
+        guard hasHinge else { return 0 }
+
+        // Split View changes the window width without changing displays.
+        // The outer panel is phone-shaped, and the inner panel is near square.
+        let size = scene.screen.bounds.size
+        let shortEdge = min(size.width, size.height)
+        guard shortEdge > 0, scene.interfaceOrientation != .unknown else { return 0 }
+        let outerDisplay = max(size.width, size.height) / shortEdge > 1.65
+        return (outerDisplay ? 1 : 3) + (scene.interfaceOrientation.isLandscape ? 1 : 0)
+    }
+
+    static func reservedRegions() -> String {
+        guard hasHinge, let view = observedView, let window = view.window,
+              window.bounds.width > 0, window.bounds.height > 0 else { return "" }
+        let regions = view.reservedRegions(kind: .occlusion) +
+            view.reservedRegions(kind: .division)
+        return regions.compactMap { region in
+            let rect = view.convert(region.frame, to: window).intersection(window.bounds)
+            guard !rect.isEmpty else { return nil }
+            // Fractions convert to LÖVE units even with native Metal scaling.
+            let values = [(rect.minX - window.bounds.minX) / window.bounds.width,
+                          (rect.minY - window.bounds.minY) / window.bounds.height,
+                          rect.width / window.bounds.width, rect.height / window.bounds.height]
+            return values.map { String(Int(($0 * 10_000).rounded())) }.joined(separator: ",")
+        }.joined(separator: ";")
+    }
+}
+#endif

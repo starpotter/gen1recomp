@@ -35,6 +35,8 @@ local PAL = {
   stroke = { 120, 150, 220 },
 }
 
+local DuoDisplay = require("src.core.DuoDisplay")
+
 local function col(c, a)
   love.graphics.setColor(c[1] / 255, c[2] / 255, c[3] / 255, a or 1)
 end
@@ -62,6 +64,8 @@ function Editor.load(opts)
   Editor.version = opts.version
   Editor.hostPoll = opts.hostPoll == true
   Editor.drag = nil
+  Editor.arrange = DuoDisplay.profile() ~= nil
+  Editor.barAtBottom = false
   Editor.rects = {}
   Editor._closed = false
   Editor._hostMouse = false
@@ -212,6 +216,10 @@ function Editor.update(dt)
   PadCursor.update(dt or 0)
   if Editor.hostPoll then Editor.pollHostPointers() end
   if not Editor.drag then return end
+  if Editor.drag.profile ~= DuoDisplay.profile() then
+    Editor.drag = nil
+    return
+  end
   local x, y
   if Editor.drag.touchId == "pad" then
     x, y = PadCursor.pointer()
@@ -252,6 +260,37 @@ function Editor.draw()
   local btnH = 40 * s
   local btnW = 100 * s
 
+  local function chromeBtn(r, label, fill)
+    col(fill, 0.9)
+    roundRect("fill", r.x, r.y, r.w, r.h, 8 * s)
+    col(PAL.white, 0.2)
+    roundRect("line", r.x, r.y, r.w, r.h, 8 * s)
+    love.graphics.setFont(Editor.fonts.btn)
+    col(PAL.white)
+    local tw = Editor.fonts.btn:getWidth(label)
+    love.graphics.print(label, r.x + (r.w - tw) / 2,
+                        r.y + (r.h - Editor.fonts.btn:getHeight()) / 2)
+  end
+  local profile = TouchControls.profile
+  if profile and Editor.arrange then
+    local gap = 6 * s
+    local w = math.min(90 * s, (ww - 4 * gap) / 3)
+    local y = Editor.barAtBottom and oy + wh - btnH - gap or oy + gap
+    Editor.rects.arrange = { x = ox + gap, y = y, w = w, h = btnH }
+    Editor.rects.flipBar = { x = ox + ww - 2 * (w + gap), y = y, w = w, h = btnH }
+    Editor.rects.done = { x = ox + ww - w - gap, y = y, w = w, h = btnH }
+    if not TouchSkin.active then TouchControls:draw() end
+    chromeBtn(Editor.rects.arrange, "Options", { 60, 70, 110 })
+    chromeBtn(Editor.rects.flipBar, "Move bar", { 60, 70, 110 })
+    chromeBtn(Editor.rects.done, "Done", PAL.green)
+    love.graphics.setFont(Editor.fonts.body)
+    col(PAL.label)
+    love.graphics.printf(DuoDisplay.labels[profile], ox + gap,
+      Editor.barAtBottom and y - 24 * s or y + btnH + gap, ww - 2 * gap, "center")
+    PadCursor.draw()
+    return
+  end
+
   -- top bar (inside the safe area so it clears the notch / status bar)
   col(PAL.card, 0.92)
   love.graphics.rectangle("fill", 0, 0, fullW, oy + barH + pad)
@@ -265,23 +304,18 @@ function Editor.draw()
   local reset = { x = done.x - 10 * s - btnW, y = done.y, w = btnW, h = btnH }
   Editor.rects.done, Editor.rects.reset = done, reset
 
-  love.graphics.setFont(Editor.fonts.title)
-  col(PAL.white)
-  love.graphics.print(
-    fitText(Editor.fonts.title, "Touch Controls", reset.x - 10 * s - (ox + pad)),
-    ox + pad, oy + pad + 4 * s)
-
-  local function chromeBtn(r, label, fill)
-    col(fill, 0.9)
-    roundRect("fill", r.x, r.y, r.w, r.h, 8 * s)
-    col(PAL.white, 0.2)
-    roundRect("line", r.x, r.y, r.w, r.h, 8 * s)
-    love.graphics.setFont(Editor.fonts.btn)
+  if profile then
+    Editor.rects.arrange = { x = ox + pad, y = done.y,
+      w = math.max(1, math.min(btnW, reset.x - ox - pad - 10 * s)), h = btnH }
+    chromeBtn(Editor.rects.arrange, "Arrange", { 60, 70, 110 })
+  else
+    love.graphics.setFont(Editor.fonts.title)
     col(PAL.white)
-    local tw = Editor.fonts.btn:getWidth(label)
-    love.graphics.print(label, r.x + (r.w - tw) / 2,
-                        r.y + (r.h - Editor.fonts.btn:getHeight()) / 2)
+    love.graphics.print(
+      fitText(Editor.fonts.title, "Touch Controls", reset.x - 10 * s - (ox + pad)),
+      ox + pad, oy + pad + 4 * s)
   end
+
   chromeBtn(reset, "Reset", { 60, 70, 110 })
   chromeBtn(done, "Done", PAL.green)
 
@@ -363,8 +397,8 @@ function Editor.draw()
 
   love.graphics.setFont(Editor.fonts.body)
   col(PAL.label)
-  local orient = TouchControls.orientation == "landscape"
-    and "Landscape" or "Portrait"
+  local orient = DuoDisplay.labels[profile] or
+    (TouchControls.orientation == "landscape" and "Landscape" or "Portrait")
   love.graphics.print("Button size (" .. orient .. ")",
                       cardX + 16 * s, sizeY + 12 * s)
   love.graphics.setFont(Editor.fonts.btn)
@@ -391,7 +425,8 @@ function Editor.draw()
   elseif TouchSkin.active then
     hint = "This skin owns its own art, hitboxes and screen position, so size and dragging are off. Drop a RetroArch overlay folder or .zip into the skins folder of your save directory to add more."
   else
-    hint = "Drag each button to reposition, -/+ to resize. Portrait and landscape are saved separately when you tap Done."
+    hint = profile and "Drag each button to reposition and use -/+ to resize. Done saves this display configuration."
+      or "Drag each button to reposition, -/+ to resize. Portrait and landscape are saved separately when you tap Done."
   end
   love.graphics.printf(hint, ox + pad, sizeY + cardH + 12 * s, ww - 2 * pad, "left")
 
@@ -422,6 +457,14 @@ end
 local function beginDrag(id, x, y)
   -- chrome takes priority over controls
   if inside(Editor.rects.done, x, y) then close(); return end
+  if inside(Editor.rects.arrange, x, y) then
+    Editor.arrange = not Editor.arrange
+    return
+  end
+  if inside(Editor.rects.flipBar, x, y) then
+    Editor.barAtBottom = not Editor.barAtBottom
+    return
+  end
   if inside(Editor.rects.reset, x, y) then resetLayout(); return end
   if inside(Editor.rects.toggle, x, y) then toggleEnabled(); return end
   if inside(Editor.rects.skinPrev, x, y) then Editor.cycleSkin(-1); return end
@@ -441,6 +484,7 @@ local function beginDrag(id, x, y)
   Editor.drag = {
     name = name,
     touchId = id,
+    profile = DuoDisplay.profile(),
     offX = x - zone.cx,
     offY = y - zone.cy,
   }
@@ -449,6 +493,7 @@ end
 local function moveDrag(id, x, y)
   local d = Editor.drag
   if not d then return end
+  if d.profile ~= DuoDisplay.profile() then Editor.drag = nil; return end
   if d.touchId ~= nil and id ~= nil and d.touchId ~= id then return end
   TouchControls:setControlCenter(d.name, x - d.offX, y - d.offY)
 end

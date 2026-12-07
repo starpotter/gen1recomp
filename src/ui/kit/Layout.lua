@@ -30,36 +30,31 @@ Layout.BP = {
 
 -- Build the frame's metrics.  `maxAppW` caps the content column on an
 -- ultrawide monitor so the UI stays a readable measure instead of stretching.
--- One metrics table, reused.  Every field is a pure function of the window
--- size, the safe area and maxAppW, so the table only has to be rebuilt when
--- one of those changes; the launcher asked for a fresh one 60 times a second
--- and threw all of them away.  Callers must treat `m` as read-only (nothing
--- writes to it today) -- a caller that needs a shifted field should save,
--- assign and restore it around the call, not wrap `m` in a proxy.
-local M = {}
-local lastW, lastH, lastOx, lastOy, lastSw, lastSh, lastMax
+-- Reuse the regular and sidebar metrics independently so launcher dialogs can
+-- use the full safe area in the same frame. Callers borrow these tables and
+-- should treat them as read-only.
+local regular, sidebar = {}, {}
 
-function Layout.metrics(maxAppW)
+function Layout.metrics(maxAppW, railSize)
   local W, H = 0, 0
   if love and love.graphics and love.graphics.getDimensions then
     W, H = GameViewport.dimensions()
   end
   local ox, oy, sw, sh = SafeArea.rect()
   local s = Kit.layout(sw, sh)
-  if W == lastW and H == lastH and ox == lastOx and oy == lastOy
-      and sw == lastSw and sh == lastSh and maxAppW == lastMax then
-    return M
+  local m = railSize and sidebar or regular
+  if W == m.W and H == m.H and ox == m.safeX and oy == m.safeY
+      and sw == m.safeW and sh == m.safeH and maxAppW == m.maxAppW
+      and railSize == m.railSize then
+    return m
   end
-  lastW, lastH, lastOx, lastOy = W, H, ox, oy
-  lastSw, lastSh, lastMax = sw, sh, maxAppW
+  m.safeX, m.safeY, m.safeW, m.safeH = ox, oy, sw, sh
+  m.maxAppW, m.railSize = maxAppW, railSize
 
   local appW = math.min(sw, (maxAppW or 1200) * s)
-if love.system and love.system.getOS() == "iOS" then
-  if sw >= W * 0.98 then
+  if love.system and love.system.getOS() == "iOS" and sw >= W * 0.98 then
     appW = sw
   end
-end
-  local m = M
   m.W, m.H, m.s = W, H, s
   m.x = math.floor(ox + (sw - appW) / 2)
   m.top = math.floor(oy)
@@ -73,6 +68,13 @@ end
   m.chip = math.max(Kit.tapMin(), math.floor(40 * s))
   m.railH = math.max(3, math.floor(4 * s))
   m.logoH = math.floor(Theme.clamp(sh * 0.10, 36, 84))
+  m.navW = 0
+  if railSize then
+    local navW = math.floor(m.chip * railSize) + 2 * m.pad
+    m.navW = math.min(navW, math.floor(m.w * 0.25))
+    m.w = m.w - m.navW
+  end
+  appW = appW - m.navW
   m.cols = (appW >= Layout.BP.threeCol * s and 3)
         or (appW >= Layout.BP.twoCol * s and 2)
         or 1

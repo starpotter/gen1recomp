@@ -42,6 +42,7 @@ local WebClip = require("src.core.WebClip")
 
 local PAL = Theme.PAL
 local LauncherView = {}
+LauncherView.duo = require("src.core.DuoDisplay")
 
 -- Platform capabilities as the view needs them.  Fields on LauncherView, not
 -- locals: this chunk sits at Lua's 200-local limit.  They read plain importer
@@ -1787,7 +1788,8 @@ local function buildHeader(imp, m)
   -- No quit button on iOS/PS4 (the OS owns app exit), so the cluster is the
   -- gear alone and the wordmark gets that width back
   local clusterN = LauncherView.hasQuitButton(imp) and 3 or 2
-  local clusterW = clusterN * gear + (clusterN - 1) * math.floor(6 * m.s) + m.pad
+  local clusterW = m.navW > 0 and m.pad
+    or clusterN * gear + (clusterN - 1) * math.floor(6 * m.s) + m.pad
   local SafeArea = require("src.core.SafeArea")
   local sx, sy, sw, sh = SafeArea.rect()
   clusterW = clusterW + math.max(0, m.x + m.w - (sx + sw))
@@ -1813,10 +1815,14 @@ local function buildHeader(imp, m)
     end
   end
 
-    local SafeArea = require("src.core.SafeArea")
-    local sx, sy, sw, sh = SafeArea.rect()
-    local rx = math.min(m.x + m.w, sx + sw) - m.pad
-    local by = y + (rowH - gear) / 2
+  if m.navW > 0 then
+    y = y + rowH
+    Theme.fill(m.x, y, m.w, 1, PAL.line, Theme.A.hairline)
+    return y + 1
+  end
+
+  local rx = math.min(m.x + m.w, sx + sw) - m.pad
+  local by = y + (rowH - gear) / 2
 
   -- Switch-only: show the running app version opposite the settings gear so
   -- players can confirm which build is on the microSD (OTA / zip updates).
@@ -1920,6 +1926,90 @@ local function buildHeader(imp, m)
   y = ty + tabH + labelH + math.floor(8 * m.s)
   Theme.fill(m.x, y, m.w, 1, PAL.line, Theme.A.hairline)
   return y + 1
+end
+
+-- Place the stack in the safe area, stepping over any reserved region that
+-- intersects the sidebar. Try the normal centered fit before reducing size.
+function LauncherView.sideNavigationSlots(m, x, w, gap, count)
+  local regions = LauncherView.duo.reservedRegions()
+  local top, bottom = m.top + gap, m.top + m.h - gap
+  local h = math.min(w, math.floor((m.h - gap * (count + 1)) / count))
+  local function fit(start, height)
+    local slots = {}
+    local y = start
+    for i = 1, count do
+      if regions then
+        local moved
+        repeat
+          moved = false
+          for _, rect in ipairs(regions) do
+            local lx, ly = rect.x * m.W, rect.y * m.H
+            local right, stop = lx + rect.w * m.W, ly + rect.h * m.H
+            if x < right and x + w > lx and y < stop and y + height > ly then
+              y = math.ceil(stop) + gap
+              moved = true
+            end
+          end
+        until not moved
+      end
+      if y + height > bottom then return end
+      slots[i] = y
+      y = y + height + gap
+    end
+    return slots
+  end
+  local centered = top + math.floor((bottom - top - count * h - (count - 1) * gap) / 2)
+  local slots = fit(centered, h) or fit(top, h)
+  while not slots and h > Kit.tapMin() do
+    h = math.max(Kit.tapMin(), h - gap)
+    slots = fit(top, h)
+  end
+  -- A division running through the entire sidebar can cover every position.
+  -- Keep navigation reachable in that case if the system still delivers input.
+  if not slots then
+    slots = {}
+    for i = 1, count do slots[i] = top + (i - 1) * (h + gap) end
+  end
+  return slots, h
+end
+
+-- The launcher still registers its original actions and focus IDs, so taps,
+-- controller focus, and cartridge selection share the horizontal bar's paths.
+function LauncherView.drawSideNavigation(imp, m)
+  local chrome = headerChrome(imp)
+  local railX = m.x + m.w
+  local gap = math.max(2, math.floor(4 * m.s))
+  local count = #HEADER_TABS + 3
+  local w = m.navW - 2 * gap
+  local x = railX + gap
+  local slots, h = LauncherView.sideNavigationSlots(m, x, w, gap, count)
+  local y = slots[1]
+  local opacity = 0.65 + 0.35 * Transition.progress("duo-navigation")
+  Theme.fill(railX, m.top, m.navW, m.h, PAL.surface, 0.88 * opacity)
+  Theme.fill(railX, m.top, 1, m.h, PAL.line, Theme.A.hairline * opacity)
+
+  local game = currentGame(imp)
+  chrome.game.color, chrome.game.letter = game.color, game.letter
+  chrome.game.letterBold = true
+  chrome.game.active = imp.tab == game.id
+  btn(imp, x, y, w, h, "tab-game", "", chrome.game)
+  local caret = math.min(h * 0.34, 14 * m.s)
+  Icons.draw("chevron-down", x + w - caret - gap, y + (h - caret) / 2, caret,
+    chrome.game.active and PAL.inverse or PAL.ink)
+  for i, tab in ipairs(HEADER_TABS) do
+    y = slots[i + 1]
+    local o = tab.opts
+    o.active = imp.tab == tab.id or tab.id == "mods" and imp.tab == "find"
+    o.image = tab.icon
+    o.action = chrome.tab[tab.id]
+    btn(imp, x, y, w, h, tab.key, "", o)
+  end
+  y = slots[count - 1]
+  btn(imp, x, y, w, h, "tab-sync", "", chrome.sync)
+  if imp._sync and imp._sync.busy and imp._sync:busy() then
+    Kit.spinner(x + w - gap * 2, y + gap * 2, gap)
+  end
+  btn(imp, x, slots[count], w, h, "gear", "", chrome.gear)
 end
 
 LauncherView.textField = textField
@@ -7067,7 +7157,14 @@ end
 
 function LauncherView.draw(imp)
   ensureState(imp)
-  local m = Layout.metrics(1200)
+  local profile = LauncherView.duo.profile()
+  local opts = imp._themeVideoOptions or {}
+  local side = LauncherView.duo.sideNavigation(profile) and opts.duoNavigation ~= "top"
+  local m = Layout.metrics(1200, side and LauncherView.duo.railSize(opts.duoRailSize) or nil)
+  if imp._duoNavW ~= m.navW then
+    if m.navW > 0 then Transition.start("duo-navigation", "in") end
+    imp._duoNavW = m.navW
+  end
 
   -- The pointer is the pad cursor while it is active, so the ring, hover and
   -- clicks all agree on where "the pointer" is.
@@ -7146,6 +7243,7 @@ function LauncherView.draw(imp)
     end
   end
 
+  if m.navW > 0 then LauncherView.drawSideNavigation(imp, m) end
   local contentY = buildHeader(imp, m)
   local viewH = math.max(0, barY - contentY)
   local availH = math.max(viewH - trustHeight(m), minPanelHeight(m))
@@ -7177,8 +7275,9 @@ function LauncherView.draw(imp)
   if held then imp[held.key] = held.value end
   Toast.occlude(imp)
   require("src.import.BoxUI").occludeToast(imp)
-  buildModals(imp, m)
-  endModalDraw(m)
+  local modalMetrics = (m.navW > 0 and (mkey or held)) and Layout.metrics(1200) or m
+  buildModals(imp, modalMetrics)
+  endModalDraw(modalMetrics)
   if held then imp[held.key] = nil end
 
   local spec = loaderSpec(imp)

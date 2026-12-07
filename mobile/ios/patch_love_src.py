@@ -406,6 +406,34 @@ static int w_launchURI(lua_State *L)
 	return 1;
 }
 
+static int w_getDuoDisplay(lua_State *L)
+{
+	Class cls = objc_getClass("GRDuoDisplayBridge");
+	if (cls == nullptr)
+		return 0;
+	typedef int (*GRDuoQuery)(Class, SEL);
+	int configuration = ((GRDuoQuery)objc_msgSend)(cls, sel_registerName("displayConfiguration"));
+	if (configuration == 0)
+		return 0;
+	lua_pushinteger(L, configuration);
+	return 1;
+}
+
+static int w_getDuoReservedRegions(lua_State *L)
+{
+	Class cls = objc_getClass("GRDuoDisplayBridge");
+	if (cls == nullptr)
+		return 0;
+	typedef id (*GRObj)(Class, SEL);
+	id value = ((GRObj)objc_msgSend)(cls, sel_registerName("reservedRegions"));
+	if (value == nullptr)
+		return 0;
+	typedef const char *(*GRUTF8)(id, SEL);
+	const char *bytes = ((GRUTF8)objc_msgSend)(value, sel_registerName("UTF8String"));
+	lua_pushstring(L, bytes);
+	return 1;
+}
+
 int w_getLaunchURI(lua_State *L)
 {
 	return w_launchURI(L);
@@ -494,7 +522,13 @@ def patch_wrap_system():
     if reg_anchor not in text:
         fail(f"registration anchor not found in {WRAP_SYSTEM}")
     registration = WRAP_SYNC_REGISTRATION if has_native_picker else WRAP_REGISTRATION
-    text = text.replace(reg_anchor, reg_anchor + registration, 1)
+    duo_registration = (
+        '#ifdef LOVE_IOS\n'
+        '\t{ "getDuoDisplay", w_getDuoDisplay },\n'
+        '\t{ "getDuoReservedRegions", w_getDuoReservedRegions },\n'
+        '#endif\n'
+    )
+    text = text.replace(reg_anchor, reg_anchor + registration + duo_registration, 1)
     WRAP_SYSTEM.write_text(text)
     print("patch_love_src: wrap_System.cpp patched "
           "(pickFile/createFile/syncHealthSteps/httpDownload/httpRequest)")

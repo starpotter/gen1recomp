@@ -35,6 +35,8 @@
 
 local Input = require("src.core.Input")
 local SafeArea = require("src.core.SafeArea")
+local DuoDisplay = require("src.core.DuoDisplay")
+local GameViewport = require("src.render.GameViewport")
 local TouchSkin = require("src.core.TouchSkin")
 
 local TouchControls = {}
@@ -194,7 +196,15 @@ end
 -- the overlay.  Pre-#633 files stored one top-level positions table and no
 -- scale; that layout seeds both orientations, so an upgrading player keeps
 -- what they had until they edit one of them.
-function TouchControls.normalizeConfig(tc)
+local function copyBucket(bucket)
+  return { positions = normalizePositions(bucket.positions), scale = clampScale(bucket.scale) }
+end
+
+local function profileOrientation(profile)
+  return profile:sub(-9) == "Landscape" and "landscape" or "portrait"
+end
+
+function TouchControls.normalizeConfig(tc, duoProfile)
   local out = { enabled = true, layouts = { portrait = {}, landscape = {} } }
   -- a nil / garbage table still yields full buckets (scale defaulted), so
   -- no caller ever has to nil-check a bucket's scale
@@ -205,10 +215,15 @@ function TouchControls.normalizeConfig(tc)
   for _, o in ipairs(ORIENTATIONS) do
     local b = saved and saved[o]
     if type(b) ~= "table" then b = { positions = tc.positions, scale = tc.scale } end
-    out.layouts[o] = {
-      positions = normalizePositions(b.positions),
-      scale = clampScale(b.scale),
-    }
+    out.layouts[o] = copyBucket(b)
+  end
+  for _, profile in ipairs(DuoDisplay.profiles) do
+    local bucket = saved and saved[profile]
+    if type(bucket) == "table" then
+      out.layouts[profile] = copyBucket(bucket)
+    elseif duoProfile then
+      out.layouts[profile] = copyBucket(out.layouts[profileOrientation(profile)])
+    end
   end
   return out
 end
@@ -288,6 +303,7 @@ function TouchControls:init()
   -- single lookup
   self.layouts = { portrait = {}, landscape = {} }
   self.orientation = nil
+  self.profile, self.layoutProfile, self.layoutRegions = nil, nil, nil
   self.positions = nil
   self.scale = 1
   self.preview = false
@@ -324,7 +340,7 @@ end
 -- Apply options.touchControls.  Called from Game:applyOptions and from
 -- the launcher editor after a save.
 function TouchControls:applyOptions(opts)
-  local cfg = TouchControls.normalizeConfig(opts and opts.touchControls)
+  local cfg = TouchControls.normalizeConfig(opts and opts.touchControls, DuoDisplay.profile())
   self.enabled = cfg.enabled
   self.generation = opts and (opts.generation or (opts.version and require("src.core.GameVersion").generation(opts.version))) or self.generation
   if self.generation == nil then
@@ -357,12 +373,8 @@ end
 -- buckets, matching what options.lua stores (#633).
 function TouchControls:config()
   local out = { enabled = self.enabled ~= false, skin = self.skinId, layouts = {} }
-  for _, o in ipairs(ORIENTATIONS) do
-    local b = self.layouts and self.layouts[o] or nil
-    out.layouts[o] = {
-      positions = b and b.positions or nil,
-      scale = clampScale(b and b.scale),
-    }
+  for profile, bucket in pairs(self.layouts or {}) do
+    out.layouts[profile] = copyBucket(bucket)
   end
   return out
 end
@@ -440,20 +452,63 @@ local function clampZone(zone, x0, y0, x1, y1)
   zone.cy = math.max(y0 + halfH, math.min(y1 - halfH, zone.cy))
 end
 
+local function placeDuoControl(zone, ox, oy, sw, sh, regions)
+  local h = zone.h or zone.w
+  local shrink = math.min(1, sw / zone.w, sh / h)
+  zone.w = zone.w * shrink
+  if zone.h then zone.h = zone.h * shrink end
+  clampZone(zone, ox, oy, ox + sw, oy + sh)
+  if not regions then return end
+
+  local hw, hh = zone.w / 2, (zone.h or zone.w) / 2
+  local windowW, windowH = GameViewport.fullDimensions()
+  local cx, cy = zone.cx, zone.cy
+  local function fits(x, y)
+    if x < ox + hw or x > ox + sw - hw or y < oy + hh or y > oy + sh - hh then
+      return false
+    end
+    for _, rect in ipairs(regions) do
+      if x + hw > rect.x * windowW and x - hw < (rect.x + rect.w) * windowW
+         and y + hh > rect.y * windowH and y - hh < (rect.y + rect.h) * windowH then
+        return false
+      end
+    end
+    return true
+  end
+  if fits(cx, cy) then return end
+
+  local best = math.huge
+  local function try(x, y)
+    local distance = (x - cx)^2 + (y - cy)^2
+    if distance < best and fits(x, y) then
+      best, zone.cx, zone.cy = distance, x, y
+    end
+  end
+  for _, rect in ipairs(regions) do
+    try(math.floor(rect.x * windowW - hw), cy)
+    try(math.ceil((rect.x + rect.w) * windowW + hw), cy)
+    try(cx, math.floor(rect.y * windowH - hh))
+    try(cx, math.ceil((rect.y + rect.h) * windowH + hh))
+  end
+end
+
 -- The bucket for the orientation currently on screen (#633), created on
 -- demand.  Mirrors it into self.orientation / self.positions / self.scale,
 -- which layout(), the editor chrome and the tests read.
-function TouchControls:currentBucket()
+function TouchControls:currentBucket(profile)
   local _, _, sw, sh = SafeArea.windowRect()
   local o = orientationFor(sw, sh)
+  if profile == nil then profile = DuoDisplay.profile() end
+  local key = profile or o
   self.layouts = self.layouts or { portrait = {}, landscape = {} }
-  local b = self.layouts[o]
+  local b = self.layouts[key]
   if type(b) ~= "table" then
-    b = {}
-    self.layouts[o] = b
+    b = profile and copyBucket(self.layouts[profileOrientation(profile)] or {}) or {}
+    self.layouts[key] = b
   end
   b.scale = clampScale(b.scale)
-  self.orientation = o
+  self.orientation = profile and profileOrientation(profile) or o
+  self.profile = profile
   self.positions = b.positions
   self.scale = b.scale
   return b
@@ -469,15 +524,19 @@ end
 -- size setting (#633).
 function TouchControls:layout()
   local ox, oy, sw, sh = SafeArea.windowRect()
-  if self.layoutW == sw and self.layoutH == sh
+  local profile = DuoDisplay.profile()
+  local regions = profile and DuoDisplay.reservedRegions() or nil
+  if self.layoutProfile == profile and self.layoutRegions == regions and self.layoutW == sw and self.layoutH == sh
      and self.layoutOx == ox and self.layoutOy == oy and self.L then
     return self.L
   end
   self.layoutW, self.layoutH = sw, sh
   self.layoutOx, self.layoutOy = ox, oy
-  -- orientation picks which saved layout applies; rotating swaps buckets
-  -- because sw/sh swapped, which is already the cache key above (#633)
-  local bucket = self:currentBucket()
+  if self.layoutProfile ~= profile or self.layoutRegions ~= regions then
+    self.layoutProfile, self.layoutRegions = profile, regions
+    self:reset()
+  end
+  local bucket = self:currentBucket(profile or false)
   self.L = TouchControls.defaultLayout(sw, sh, ox, oy, bucket.scale, self.shoulders)
   if bucket.positions then
     for _, name in ipairs(self:controls()) do
@@ -486,8 +545,13 @@ function TouchControls:layout()
       if p and zone then
         zone.cx = ox + p.x * sw
         zone.cy = oy + p.y * sh
-        clampZone(zone, ox, oy, ox + sw, oy + sh)
+        if not profile then clampZone(zone, ox, oy, ox + sw, oy + sh) end
       end
+    end
+  end
+  if profile then
+    for _, name in ipairs(self:controls()) do
+      placeDuoControl(self.L[name], ox, oy, sw, sh, regions)
     end
   end
   local ssW = self.L.start.w
@@ -509,13 +573,14 @@ function TouchControls:setControlCenter(name, cx, cy)
   zone.cx, zone.cy = cx, cy
   clampZone(zone, ox, oy, ox + sw, oy + sh)
   -- writes land in the orientation on screen only (#633)
-  local bucket = self:currentBucket()
+  local bucket = self:currentBucket(self.layoutProfile or false)
   bucket.positions = bucket.positions or {}
   self.positions = bucket.positions
   bucket.positions[name] = {
     x = sw > 0 and (zone.cx - ox) / sw or 0,
     y = sh > 0 and (zone.cy - oy) / sh or 0,
   }
+  if self.profile then placeDuoControl(zone, ox, oy, sw, sh, self.layoutRegions) end
 end
 
 -- Editor Reset: defaults for the orientation on screen only (#633), so
@@ -781,6 +846,7 @@ function TouchControls:touchpressed(id, x, y)
   if self.preview then return end
   if not (self.active and self.enabled ~= false
           and (TouchSkin.active or self.img)) then return end
+  if self.layoutProfile or TouchSkin.active and DuoDisplay.profile() then self:layout() end
   -- a controller hid the overlay; the first touch only brings it back
   -- (uncaptured: it began on no control, so mods may still see it)
   if self.controllerHidden then
@@ -833,6 +899,7 @@ end
 
 function TouchControls:touchmoved(id, x, y)
   if self.preview then return end
+  if self.layoutProfile then self:layout() end
   local touch = self.touches[id]
   if not touch then return end
   if touch.control == "skin" then
@@ -974,6 +1041,7 @@ end
 function TouchControls:draw()
   if not self:visible() then return end
   if TouchSkin.active then
+    if self.layoutProfile or DuoDisplay.profile() then self:layout() end
     local mul = (self.preview and self.enabled == false) and 0.45 or 1
     if self:drawSkin(mul) then return end
   end

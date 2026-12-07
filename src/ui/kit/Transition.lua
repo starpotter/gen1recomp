@@ -13,7 +13,7 @@ Transition.DURATIONS = {
 
 Transition.LAYERS = { "tabs", "online", "modal" }
 Transition.LOCAL = { "box" }
-Transition.PASSIVE = { "toast" }
+Transition.PASSIVE = { "toast", "duo-navigation" }
 
 local ALL = {}
 for i = 1, #Transition.LAYERS do ALL[#ALL + 1] = Transition.LAYERS[i] end

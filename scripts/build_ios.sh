@@ -811,6 +811,14 @@ run_xcodebuild() {
     ONLY_ACTIVE_ARCH=NO
     DISABLE_MANUAL_TARGET_ORDER_BUILD_WARNING=YES
   )
+  if [ "${GEN1_DUO_UI:-0}" = "1" ]; then
+    local sdk_version
+    sdk_version="$(xcrun --sdk "$sdk" --show-sdk-version)"
+    if ! python3 -c 'import sys; sys.exit(tuple(map(int, sys.argv[1].split(".")[:2])) < (27, 1))' "$sdk_version"; then
+      fail "Duo UI needs the iOS 27.1 SDK or newer (found $sdk_version)"
+    fi
+    args+=('SWIFT_ACTIVE_COMPILATION_CONDITIONS=$(inherited) GEN1_DUO_UI')
+  fi
   if [ -n "$SHADER_BRIDGE_LIB" ]; then
     args+=(OTHER_LDFLAGS="-Wl,-u,_librashader_translate_preset -Wl,-u,_librashader_free_string \"$SHADER_BRIDGE_LIB\" -lc++")
     if [ -n "$SHADER_BRIDGE_ARCHS" ]; then
